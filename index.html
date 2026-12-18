@@ -20,6 +20,13 @@
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth;scroll-padding-top:72px}
+body{overflow-x:hidden}
+@supports (overflow:clip){html,body{overflow-x:clip}body{overflow-x:clip}}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{overflow-wrap:break-word}
+iframe,img,video{max-width:100%}
+.phone iframe{width:1px;min-width:100%}
+.mine dd,.mine dt{min-width:0}
 body{margin:0;background:var(--white);color:var(--ink);font:17px/1.7 "Pretendard Variable",Pretendard,-apple-system,"Malgun Gothic",sans-serif;word-break:keep-all;-webkit-font-smoothing:antialiased}
 img{display:block;max-width:100%}
 a{color:inherit}
@@ -229,6 +236,7 @@ footer small a{color:rgba(255,255,255,.5)}
  .fields{grid-template-columns:1fr}
  .career li{grid-template-columns:72px 1fr}
  footer .wrap{grid-template-columns:1fr}footer .links{justify-content:flex-start}
+ .hero h1{margin-left:0}
  .mbar{display:flex;position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:30;gap:8px}
  .mbar .btn{flex:1;box-shadow:0 10px 30px -8px rgba(0,0,0,.35)}
  .mbar .btn-ink{flex:0 0 auto}
