@@ -33,6 +33,16 @@ button.s{background:transparent;color:var(--red);border:1px solid var(--ln);padd
 .pill{font-size:12.5px;padding:2px 10px;border-radius:999px;font-weight:700}.pill.ok{background:var(--pr);color:#fff}.pill.wait{background:#FFF3C4;color:#6B5200}
 .row .l3{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}.row .l3 a{margin-right:auto;font-weight:600}
 button:disabled{opacity:.5}
+.live{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--mut)}
+.live i{width:8px;height:8px;border-radius:50%;background:#A3B0A9}
+.live.on i{background:#2F9E44;box-shadow:0 0 0 0 rgba(47,158,68,.5);animation:pulse 2s infinite}
+.live.off{color:var(--red)}.live.off i{background:var(--red)}
+@keyframes pulse{70%{box-shadow:0 0 0 7px rgba(47,158,68,0)}100%{box-shadow:0 0 0 0 rgba(47,158,68,0)}}
+@media (prefers-reduced-motion:reduce){.live.on i{animation:none}}
+.newbar{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--flag);color:var(--tx);border-radius:12px;padding:12px 16px;margin:0 0 12px;font-weight:700}
+.newbar button{background:var(--tx)}
+.row.fresh{background:#FFFBEA;margin:0 -12px;padding:12px;border-radius:10px}
+.pill.new{background:var(--flag);color:var(--tx)}
 .mut{color:var(--mut);font-size:14px}a{color:var(--pr)}
 .stars{color:#E0AC00}
 </style></head><body>
@@ -46,7 +56,7 @@ button:disabled{opacity:.5}
 <p class="err" id="lerr" role="alert"></p>
 </form><p class="mut" id="lhint" style="margin:6px 0 0"></p></section>
 <div id="panel" hidden>
-<section class="card"><div class="top"><h2>예정된 레슨 예약 <span id="cnt" class="mut" style="font-weight:500"></span></h2><span><button id="rf">새로고침</button> <button id="out" class="s">로그아웃</button></span></div><div id="list"></div></section>
+<section class="card"><div class="top"><h2>예정된 레슨 예약 <span id="cnt" class="mut" style="font-weight:500"></span></h2><span class="live" id="live" role="status"><i></i><span>연결 중…</span></span><span><button id="rf">새로고침</button> <button id="out" class="s">로그아웃</button></span></div><div id="newbar"></div><div id="list"></div></section>
 <section class="card"><h2>휴무일 지정</h2><p class="mut">지정한 날짜는 예약 화면에서 사유와 함께 선택할 수 없게 표시돼요.</p>
 <div class="top"><input type="date" id="cd"><input id="cm" maxlength="10" placeholder="사유 (비우면 '휴무')" aria-label="휴무 사유"><button id="ca">추가</button></div><div id="cl"></div></section>
 <section class="card"><h2>레슨 후기 관리</h2><p class="mut">부적절한 후기는 삭제할 수 있어요.</p><div id="rv"></div></section>
@@ -73,9 +83,13 @@ const today=()=>{const d=new Date();return d.getFullYear()+"-"+pad(d.getMonth()+
 const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
 const LS=k=>JSON.parse(localStorage.getItem(k)||"[]"),LSs=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
 let db=null,auth=null;
+let unwatch=null,lastList=[],fresh=new Set(); // 실시간 예약 목록 상태
 
 // ----- 저장소: Firebase 또는 미리보기(브라우저 저장) -----
 const store=FB?null:{
+ watch(cb){let prev=null;const tick=()=>{const list=LS("golf_res").filter(r=>new Date(r.date+"T"+r.time)>new Date()).map(r=>({id:r.pid,...r}));
+   const sig=JSON.stringify(list);if(sig===prev)return;const added=prev==null?[]:list.filter(r=>!JSON.parse(prev).some(x=>x.id==r.id)).map(r=>r.id);prev=sig;cb(list,added,true)};
+  tick();const t=setInterval(tick,3000);addEventListener("storage",tick);return()=>{clearInterval(t);removeEventListener("storage",tick)}},
  async reservations(){return LS("golf_res").filter(r=>new Date(r.date+"T"+r.time)>new Date()).sort((a,b)=>(a.date+a.time)<(b.date+b.time)?-1:1).map(r=>({id:r.pid,...r}))},
  async confirm(id){LSs("golf_res",LS("golf_res").map(r=>r.pid==id?{...r,status:"confirmed"}:r))},
  async cancel(id){LSs("golf_res",LS("golf_res").filter(r=>r.pid!=id))},
@@ -87,6 +101,10 @@ const store=FB?null:{
  async delReview(id){LSs("golf_reviews",LS("golf_reviews").filter((r,i)=>String(i)!=id))}
 };
 function fbStore(){return{
+ watch(cb,onErr){let first=true;
+  return db.collection("reservations").where("expireAt",">",new Date()).orderBy("expireAt").onSnapshot({includeMetadataChanges:true},s=>{
+   const added=first?[]:s.docChanges().filter(c=>c.type=="added"&&!c.doc.metadata.hasPendingWrites).map(c=>c.doc.id);first=false;
+   cb(s.docs.map(x=>({id:x.id,...x.data()})),added,!s.metadata.fromCache)},onErr)},
  async reservations(){const s=await db.collection("reservations").where("expireAt",">",new Date()).orderBy("expireAt").get();return s.docs.map(x=>({id:x.id,...x.data()}))},
  async confirm(id){await db.collection("reservations").doc(id).update({status:"confirmed"})},
  async cancel(id,r){const b=db.batch();b.delete(db.collection("reservations").doc(id));b.delete(db.collection("slots").doc(r.date+"_"+r.time));await b.commit()},
@@ -124,7 +142,7 @@ async function doLogin(id,pw){
    n.append(el("span","초기 비밀번호로 로그인했어요. 비밀번호를 먼저 바꿔 주세요."));const g=el("button","비밀번호 바꾸러 가기");g.onclick=()=>{$("#pf").scrollIntoView({behavior:"smooth",block:"center"});$("#pc").focus()};n.appendChild(g);
    if(!$("#pwnote"))$("#panel").prepend(n)}return}
  await auth.signInWithEmailAndPassword(toEmail(id),pw)}
-async function doLogout(){if(!FB){sessionStorage.removeItem("golf_admin_in");showLogin()}else await auth.signOut()}
+async function doLogout(){stopWatch();if(!FB){sessionStorage.removeItem("golf_admin_in");showLogin()}else await auth.signOut()}
 async function changePw(cur,nw){
  if(!FB){const c=await localCred();if((await hash(cur))!==c.h)throw{code:"auth/wrong-password"};
   localStorage.setItem("golf_admin",JSON.stringify({id:c.id,h:await hash(nw)}));return}
@@ -154,7 +172,7 @@ if(!FB){
 else if(!window.firebase){$("#login").hidden=false;$("#login").textContent="Firebase를 불러오지 못했어요. 인터넷 연결을 확인하고 GitHub Pages 주소(https://…)로 열어 주세요."}
 else{
  firebase.initializeApp(FB);auth=firebase.auth();db=firebase.firestore();S=fbStore();
- auth.onAuthStateChanged(u=>{if(u){start(toId(u.email));cleanup()}else showLogin()});
+ auth.onAuthStateChanged(u=>{if(u){start(toId(u.email));cleanup()}else{stopWatch();showLogin()}});
 }
 $("#rf").onclick=()=>{loadR();loadC();loadV();if(db)cleanup()};
 async function cleanup(){const now=new Date();
@@ -163,23 +181,37 @@ async function cleanup(){const now=new Date();
   for(let i=0;i<s.docs.length;i+=9){const b=db.batch();s.docs.slice(i,i+9).forEach(x=>b.delete(x.ref));await b.commit()}}}
  catch(e){console.error("cleanup",e)}}
 
-async function loadR(){const box=$("#list");box.textContent="불러오는 중…";
- try{const list=await S.reservations();box.replaceChildren();
-  const wait=list.filter(r=>r.status!="confirmed").length;
-  $("#cnt").textContent=list.length?`${list.length}건 (확인 대기 ${wait}건)`:"";
-  if(!list.length){box.textContent="예정된 예약이 없어요.";return}
-  let last="";list.forEach(r=>{
-   if(r.date!=last){last=r.date;const d=new Date(r.date+"T00:00");box.appendChild(el("h3",`${d.getMonth()+1}월 ${d.getDate()}일 (${W[d.getDay()]})`))}
-   const ok=r.status=="confirmed",row=el("div",null,"row"),l1=el("div",null,"l1");
-   const a=el("a",r.phone);a.href="tel:"+String(r.phone).replace(/\D/g,"");
-   l1.append(el("b",r.time),el("span",r.name,"nm"),el("span",ok?"확정":"대기",ok?"pill ok":"pill wait"));
-   const l2=el("div",[PROG[r.program]||r.program,r.level,r.score?"평균 "+r.score+"타":""].filter(Boolean).join(", ")+(r.memo?"\n요청: "+r.memo:""),"l2");
-   const l3=el("div",null,"l3");l3.appendChild(a);
-   if(!ok){const c=el("button","예약 확정");c.onclick=async()=>{c.disabled=true;try{await S.confirm(r.id)}catch(e){alert("확정하지 못했어요. (오류: "+(e.code||e.message)+")")}loadR()};l3.appendChild(c)}
-   const x=el("button","취소","s");x.onclick=async()=>{if(!confirm(`${r.date} ${r.time} ${r.name}님 예약을 취소할까요? 예약자에게는 따로 연락해 주세요.`))return;
-    try{await S.cancel(r.id,r)}catch(e){alert("취소하지 못했어요.")}loadR()};l3.appendChild(x);
-   row.append(l1,l2,l3);box.appendChild(row)})}
- catch(e){console.error(e);box.textContent="불러오지 못했어요. 관리자 계정과 Firestore 규칙을 확인해 주세요. (오류: "+(e.code||e.message)+")"}}
+// ----- 예약 목록: 실시간 반영 -----
+const expOf=r=>r.expireAt&&r.expireAt.toDate?r.expireAt.toDate():new Date(r.date+"T"+r.time+":00");
+function setLive(state,msg){const l=$("#live");l.className="live "+state;l.lastChild.textContent=msg}
+function badge(){const n=fresh.size;document.title=(n?`(${n}) `:"")+"레슨 예약 관리";
+ try{n?navigator.setAppBadge&&navigator.setAppBadge(n):navigator.clearAppBadge&&navigator.clearAppBadge()}catch(e){}
+ const nb=$("#newbar");nb.replaceChildren();if(!n)return;
+ const bar=el("div",null,"newbar"),ok=el("button","확인");bar.append(el("span",`새 예약 ${n}건이 들어왔어요`),ok);
+ ok.onclick=()=>{fresh.clear();badge();render(lastList)};nb.appendChild(bar)}
+function stopWatch(){if(unwatch){unwatch();unwatch=null}fresh.clear();badge()}
+function loadR(){stopWatch();$("#list").textContent="불러오는 중…";setLive("","연결 중…");
+ unwatch=S.watch((list,added,online)=>{added.forEach(id=>fresh.add(id));lastList=list;render(list);badge();
+  setLive(online?"on":"off",online?"실시간":"연결이 끊겼어요. 다시 연결 중…")},
+  e=>{console.error(e);setLive("off","연결 오류");$("#list").textContent="불러오지 못했어요. 관리자 계정과 Firestore 규칙을 확인해 주세요. (오류: "+(e.code||e.message)+")"})}
+const afterChange=()=>{if(!db)loadR()};
+setInterval(()=>{if(unwatch)render(lastList)},60000); // 지난 레슨은 1분마다 목록에서 빠집니다
+function render(all){const box=$("#list");box.replaceChildren();const now=new Date(),list=all.filter(r=>expOf(r)>now);
+ const wait=list.filter(r=>r.status!="confirmed").length;
+ $("#cnt").textContent=list.length?`${list.length}건 (확인 대기 ${wait}건)`:"";
+ if(!list.length){box.textContent="예정된 예약이 없어요.";return}
+ let last="";list.forEach(r=>{
+  if(r.date!=last){last=r.date;const d=new Date(r.date+"T00:00");box.appendChild(el("h3",`${d.getMonth()+1}월 ${d.getDate()}일 (${W[d.getDay()]})`))}
+  const ok=r.status=="confirmed",isNew=fresh.has(r.id),row=el("div",null,"row"+(isNew?" fresh":"")),l1=el("div",null,"l1");
+  const a=el("a",r.phone);a.href="tel:"+String(r.phone).replace(/\D/g,"");
+  l1.append(el("b",r.time),el("span",r.name,"nm"));if(isNew)l1.appendChild(el("span","새 예약","pill new"));
+  l1.appendChild(el("span",ok?"확정":"대기",ok?"pill ok":"pill wait"));
+  const l2=el("div",[PROG[r.program]||r.program,r.level,r.score?"평균 "+r.score+"타":""].filter(Boolean).join(", ")+(r.memo?"\n요청: "+r.memo:""),"l2");
+  const l3=el("div",null,"l3");l3.appendChild(a);
+  if(!ok){const c=el("button","예약 확정");c.onclick=async()=>{c.disabled=true;fresh.delete(r.id);badge();try{await S.confirm(r.id)}catch(e){c.disabled=false;alert("확정하지 못했어요. (오류: "+(e.code||e.message)+")")}afterChange()};l3.appendChild(c)}
+  const x=el("button","취소","s");x.onclick=async()=>{if(!confirm(`${r.date} ${r.time} ${r.name}님 예약을 취소할까요? 예약자에게는 따로 연락해 주세요.`))return;
+   fresh.delete(r.id);badge();try{await S.cancel(r.id,r)}catch(e){alert("취소하지 못했어요.")}afterChange()};l3.appendChild(x);
+  row.append(l1,l2,l3);box.appendChild(row)})}
 async function loadC(){const box=$("#cl");box.replaceChildren();
  try{(await S.closures()).filter(x=>x.id>=today()).sort((a,b)=>a.id<b.id?-1:1).forEach(x=>{
    const row=el("div",null,"row"),l1=el("div",null,"l1"),b=el("button","삭제","s");
@@ -188,7 +220,7 @@ async function loadC(){const box=$("#cl");box.replaceChildren();
 $("#ca").onclick=async()=>{const d=$("#cd").value;if(!d)return alert("날짜를 선택해 주세요.");
  try{await S.addClosure(d,$("#cm").value.trim()||"휴무");$("#cm").value="";$("#cd").value="";
   const n=await S.countOn(d);if(n)alert(`이 날짜에 이미 예약이 ${n}건 있어요. 예약 목록에서 확인해 연락해 주세요.`)}
- catch(e){alert("저장하지 못했어요.")}loadC();loadR()};
+ catch(e){alert("저장하지 못했어요.")}loadC();afterChange()};
 async function loadV(){const box=$("#rv");box.textContent="불러오는 중…";
  try{const list=await S.reviews();box.replaceChildren();
   if(!list.length){box.textContent="등록된 후기가 없어요.";return}
