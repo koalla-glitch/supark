@@ -66,7 +66,7 @@ button:disabled{opacity:.5}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
 // index.html 과 같은 Firebase 설정값을 붙여넣으세요. null 이면 미리보기 모드(이 브라우저에 저장된 예약으로 동작)
-const FB=null;
+const FB={apiKey:"AIzaSyA0WZO_xaSElk7Q5r75_6sSFITzHhFExsU",authDomain:"supark-golf.firebaseapp.com",projectId:"supark-golf",storageBucket:"supark-golf.firebasestorage.app",messagingSenderId:"837762542274",appId:"1:837762542274:web:c010837245aad8298ba95b"};
 const PROG={one:"1:1 개인 레슨",begin:"골프 입문 레슨",short:"숏게임 집중 레슨",field:"필드 레슨"};
 const $=s=>document.querySelector(s),W=["일","월","화","수","목","금","토"],pad=n=>String(n).padStart(2,"0");
 const today=()=>{const d=new Date();return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())};
