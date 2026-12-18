@@ -17,7 +17,14 @@ main{max-width:720px;margin:0 auto;padding:16px}
 h2{font-size:18px;margin:0}h3{font-size:15px;margin:18px 0 4px;color:var(--pr)}
 .top{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:8px}
 input{padding:10px 12px;border:1px solid var(--ln);border-radius:10px;background:#fff;color:var(--tx);font:inherit}
-#login input{display:block;width:100%;margin-bottom:8px}
+#login,.pwc{max-width:420px}
+#login{margin:40px auto 14px}
+.fld{display:block;margin-bottom:12px}.fld span{display:block;font-size:14px;font-weight:600;margin-bottom:5px}.fld input{display:block;width:100%}
+.wide{width:100%;padding:13px;font-size:16px;margin-top:4px}
+.err{color:var(--red);font-size:14px;margin:8px 0 0;min-height:1.2em}
+.okmsg{color:var(--pr);font-size:14px;margin:8px 0 0;font-weight:600}
+.who{font-size:14px;opacity:.85;margin-left:auto}
+.pw-row{display:grid;grid-template-columns:1fr;gap:0}
 button{padding:9px 16px;border:0;border-radius:999px;background:var(--pr);color:#fff;font:inherit;font-weight:600;cursor:pointer}
 button.s{background:transparent;color:var(--red);border:1px solid var(--ln);padding:5px 12px;font-weight:500}
 .row{padding:12px 0;border-bottom:1px solid var(--ln)}
@@ -29,17 +36,28 @@ button:disabled{opacity:.5}
 .mut{color:var(--mut);font-size:14px}a{color:var(--pr)}
 .stars{color:#E0AC00}
 </style></head><body>
-<header><div><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 3v27" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><path d="M10 4l15 5.5L10 15z" fill="#F5C518"/></svg><h1>박수빈 프로 레슨 관리</h1></div></header>
+<header><div><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 3v27" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><path d="M10 4l15 5.5L10 15z" fill="#F5C518"/></svg><h1>박수빈 프로 레슨 관리</h1><span class="who" id="who"></span></div></header>
 <main>
-<section class="card" id="login">
-<input id="em" type="email" placeholder="관리자 이메일" autocomplete="username">
-<input id="pw" type="password" placeholder="비밀번호" autocomplete="current-password">
-<button id="lg">로그인</button></section>
+<section class="card" id="login" hidden><h2 style="margin-bottom:16px">관리자 로그인</h2>
+<form id="lf">
+<label class="fld"><span>아이디</span><input id="uid" autocomplete="username" autocapitalize="off" spellcheck="false" required></label>
+<label class="fld"><span>비밀번호</span><input id="pw" type="password" autocomplete="current-password" required></label>
+<button class="wide" id="lg" type="submit">로그인</button>
+<p class="err" id="lerr" role="alert"></p>
+</form><p class="mut" id="lhint" style="margin:6px 0 0"></p></section>
 <div id="panel" hidden>
 <section class="card"><div class="top"><h2>예정된 레슨 예약 <span id="cnt" class="mut" style="font-weight:500"></span></h2><span><button id="rf">새로고침</button> <button id="out" class="s">로그아웃</button></span></div><div id="list"></div></section>
 <section class="card"><h2>휴무일 지정</h2><p class="mut">지정한 날짜는 예약 화면에서 선택할 수 없게 돼요.</p>
 <div class="top"><input type="date" id="cd"><input id="cm" maxlength="10" placeholder="메모 (예: 대회 출전)"><button id="ca">추가</button></div><div id="cl"></div></section>
 <section class="card"><h2>레슨 후기 관리</h2><p class="mut">부적절한 후기는 삭제할 수 있어요.</p><div id="rv"></div></section>
+<section class="card"><h2>비밀번호 변경</h2><p class="mut">새 비밀번호는 8자 이상으로 정해 주세요.</p>
+<form id="pf" class="pwc">
+<input type="text" id="pfu" autocomplete="username" hidden>
+<label class="fld"><span>현재 비밀번호</span><input id="pc" type="password" autocomplete="current-password" required></label>
+<label class="fld"><span>새 비밀번호</span><input id="pn" type="password" autocomplete="new-password" minlength="8" required></label>
+<label class="fld"><span>새 비밀번호 확인</span><input id="pn2" type="password" autocomplete="new-password" minlength="8" required></label>
+<button class="wide" type="submit" id="pb">비밀번호 바꾸기</button>
+<p class="err" id="perr" role="alert"></p></form></section>
 </div>
 <section class="card mut" id="inst"><b>관리자 앱으로 설치</b><br>브라우저 메뉴의 "홈 화면에 추가"를 누르면 바탕화면에 아이콘이 생겨요. (아이폰: Safari 공유 버튼 → 홈 화면에 추가)
 <button id="ib" hidden>홈 화면에 추가</button></section>
@@ -82,19 +100,61 @@ function fbStore(){return{
 }}
 let S=store;
 
-function start(){$("#login").hidden=true;$("#panel").hidden=false;loadR();loadC();loadV()}
-if(!FB){$("#login").hidden=true;
+// ----- 관리자 로그인 -----
+// Firebase 연결 시: Firebase 콘솔 > Authentication > 사용자 추가 에서
+//   이메일 칸에  아이디@koalla-glitch.github.io  (예: admin@koalla-glitch.github.io) 로 계정을 만드세요.
+//   로그인 화면에서는 아이디(admin)만 입력하면 됩니다.
+const ID_DOMAIN="koalla-glitch.github.io";
+const toEmail=id=>id.includes("@")?id:id+"@"+ID_DOMAIN;
+const toId=em=>String(em||"").replace("@"+ID_DOMAIN,"");
+// 미리보기 모드 전용 초기 계정 (이 브라우저에서만 쓰입니다. 첫 로그인 후 꼭 바꾸세요)
+const PREVIEW_ID="admin",PREVIEW_PW="supark0000";
+async function hash(s){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("supark-admin:"+s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
+async function localCred(){const c=JSON.parse(localStorage.getItem("golf_admin")||"null");return c||{id:PREVIEW_ID,h:await hash(PREVIEW_PW),initial:true}}
+const AUTH_MSG={"auth/invalid-credential":"아이디 또는 비밀번호가 맞지 않아요.","auth/wrong-password":"비밀번호가 맞지 않아요.","auth/user-not-found":"등록되지 않은 아이디예요.","auth/invalid-email":"아이디 형식이 올바르지 않아요. 영문과 숫자로 입력해 주세요.","auth/too-many-requests":"시도가 너무 많아요. 잠시 후 다시 해 주세요.","auth/network-request-failed":"인터넷 연결을 확인해 주세요.","auth/operation-not-allowed":"Firebase에서 이메일/비밀번호 로그인이 켜져 있지 않아요.","auth/weak-password":"새 비밀번호가 너무 쉬워요. 8자 이상으로 정해 주세요.","auth/requires-recent-login":"보안을 위해 로그아웃 후 다시 로그인한 다음 바꿔 주세요.","auth/operation-not-supported-in-this-environment":"파일을 직접 열지 말고 GitHub Pages 주소로 접속해 주세요."};
+const authMsg=e=>AUTH_MSG[e.code]||("처리하지 못했어요. (오류: "+(e.code||e.message)+")");
+
+function showLogin(){$("#login").hidden=false;$("#panel").hidden=true;$("#who").textContent="";$("#pw").value="";setTimeout(()=>$("#uid").focus(),0)}
+function start(id){$("#login").hidden=true;$("#panel").hidden=false;$("#who").textContent=id+" 님";$("#pfu").value=id;loadR();loadC();loadV()}
+async function doLogin(id,pw){
+ if(!FB){const c=await localCred();if(id!==c.id||(await hash(pw))!==c.h)throw{code:"auth/invalid-credential"};
+  sessionStorage.setItem("golf_admin_in",id);start(id);
+  if(c.initial){$("#perr").textContent="처음 쓰는 비밀번호예요. 여기에서 바로 바꿔 주세요.";
+   const n=el("div",null,"card");n.id="pwnote";n.style.cssText="background:#FFF3C4;border-color:#F3E3A0;color:#5C4A00;font-size:15px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap";
+   n.append(el("span","초기 비밀번호로 로그인했어요. 비밀번호를 먼저 바꿔 주세요."));const g=el("button","비밀번호 바꾸러 가기");g.onclick=()=>{$("#pf").scrollIntoView({behavior:"smooth",block:"center"});$("#pc").focus()};n.appendChild(g);
+   if(!$("#pwnote"))$("#panel").prepend(n)}return}
+ await auth.signInWithEmailAndPassword(toEmail(id),pw)}
+async function doLogout(){if(!FB){sessionStorage.removeItem("golf_admin_in");showLogin()}else await auth.signOut()}
+async function changePw(cur,nw){
+ if(!FB){const c=await localCred();if((await hash(cur))!==c.h)throw{code:"auth/wrong-password"};
+  localStorage.setItem("golf_admin",JSON.stringify({id:c.id,h:await hash(nw)}));return}
+ const u=auth.currentUser;await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email,cur));await u.updatePassword(nw)}
+
+$("#lf").onsubmit=async e=>{e.preventDefault();const id=$("#uid").value.trim(),pw=$("#pw").value;$("#lerr").textContent="";
+ if(!id||!pw){$("#lerr").textContent="아이디와 비밀번호를 입력해 주세요.";return}
+ const b=$("#lg");b.disabled=true;b.textContent="로그인 중…";
+ try{await doLogin(id,pw)}catch(err){$("#lerr").textContent=authMsg(err);$("#pw").value="";$("#pw").focus()}
+ b.disabled=false;b.textContent="로그인"};
+$("#out").onclick=()=>doLogout();
+$("#pf").onsubmit=async e=>{e.preventDefault();const er=$("#perr");er.className="err";er.textContent="";
+ const cur=$("#pc").value,nw=$("#pn").value,nw2=$("#pn2").value;
+ if(nw.length<8){er.textContent="새 비밀번호는 8자 이상이어야 해요.";return}
+ if(nw!==nw2){er.textContent="새 비밀번호 두 칸이 서로 달라요.";return}
+ if(nw===cur){er.textContent="지금 비밀번호와 다른 비밀번호로 정해 주세요.";return}
+ const b=$("#pb");b.disabled=true;b.textContent="바꾸는 중…";
+ try{await changePw(cur,nw);$("#pf").reset();$("#pfu").value=$("#who").textContent.replace(" 님","");er.className="okmsg";er.textContent="비밀번호를 바꿨어요. 다음 로그인부터 새 비밀번호를 쓰세요.";$("#pwnote")&&$("#pwnote").remove()}
+ catch(err){er.textContent=err.code=="auth/invalid-credential"||err.code=="auth/wrong-password"?"현재 비밀번호가 맞지 않아요.":authMsg(err)}
+ b.disabled=false;b.textContent="비밀번호 바꾸기"};
+
+if(!FB){
  const n=el("div",null,"card");n.style.cssText="background:#FFF8DB;border-color:#F3E3A0;color:#5C4A00;font-size:14px";
- n.textContent="미리보기 모드: 이 브라우저에서 넣은 예약과 후기만 보여요. Firebase 설정값을 넣으면 로그인 후 실제 예약을 관리할 수 있어요.";
- $("main").prepend(n);$("#out").hidden=true;start()}
-else if(!window.firebase){$("#login").textContent="Firebase를 불러오지 못했어요. 인터넷 연결을 확인하고 GitHub Pages 주소(https://…)로 열어 주세요."}
+ n.textContent="미리보기 모드: 이 브라우저에서 넣은 예약과 후기만 보여요. 로그인 정보도 이 브라우저에만 저장됩니다. Firebase를 연결하면 실제 관리자 계정으로 로그인합니다.";
+ $("main").prepend(n);
+ const id=sessionStorage.getItem("golf_admin_in");if(id)start(id);else showLogin()}
+else if(!window.firebase){$("#login").hidden=false;$("#login").textContent="Firebase를 불러오지 못했어요. 인터넷 연결을 확인하고 GitHub Pages 주소(https://…)로 열어 주세요."}
 else{
  firebase.initializeApp(FB);auth=firebase.auth();db=firebase.firestore();S=fbStore();
- $("#lg").onclick=async()=>{try{await auth.signInWithEmailAndPassword($("#em").value.trim(),$("#pw").value)}catch(e){const m={"auth/operation-not-allowed":"Firebase에서 이메일/비밀번호 로그인이 켜져 있지 않아요.","auth/invalid-credential":"이메일 또는 비밀번호가 맞지 않거나, 등록되지 않은 계정이에요.","auth/invalid-email":"이메일 형식이 올바르지 않아요.","auth/too-many-requests":"시도가 너무 많아요. 잠시 후 다시 해 주세요.","auth/network-request-failed":"인터넷 연결을 확인해 주세요.","auth/operation-not-supported-in-this-environment":"파일을 직접 열지 말고 GitHub Pages 주소로 접속해 주세요."};
-  alert((m[e.code]||"로그인에 실패했어요.")+"\n(오류: "+(e.code||e.message)+")")}};
- $("#pw").onkeydown=e=>{if(e.key=="Enter")$("#lg").click()};
- $("#out").onclick=()=>auth.signOut();
- auth.onAuthStateChanged(u=>{$("#login").hidden=!!u;$("#panel").hidden=!u;if(u){start();cleanup()}});
+ auth.onAuthStateChanged(u=>{if(u){start(toId(u.email));cleanup()}else showLogin()});
 }
 $("#rf").onclick=()=>{loadR();loadC();loadV();if(db)cleanup()};
 async function cleanup(){const now=new Date();
