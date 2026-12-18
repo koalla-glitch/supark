@@ -55,7 +55,8 @@ button,input,textarea,select{font:inherit;color:inherit}
 .lead{font-size:clamp(20px,2.2vw,26px);line-height:1.5;font-weight:600;letter-spacing:-.02em;max-width:22em;margin:0 0 12px}
 .sub{color:rgba(255,255,255,.72);max-width:30em;margin:0 0 36px}
 .ctas{display:flex;flex-wrap:wrap;gap:12px}
-.phone{position:relative;justify-self:center;width:min(100%,330px);aspect-ratio:9/16;border-radius:34px;overflow:hidden;background:#06261b center/cover no-repeat;box-shadow:0 40px 80px -30px rgba(0,0,0,.6),0 0 0 8px rgba(255,255,255,.06)}
+.phonewrap{position:relative;justify-self:center;width:min(100%,330px)}
+.phone{position:relative;width:100%;aspect-ratio:9/16;border-radius:34px;overflow:hidden;background:#06261b center/cover no-repeat;box-shadow:0 40px 80px -30px rgba(0,0,0,.6),0 0 0 8px rgba(255,255,255,.06)}
 .phone iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 .phone .cap{position:absolute;left:14px;right:14px;bottom:14px;padding:10px 14px;border-radius:12px;background:rgba(6,38,27,.72);backdrop-filter:blur(6px);font-size:13px;line-height:1.45}
 .flagpin{position:absolute;right:-6px;top:-62px;width:74px;opacity:.95}
@@ -201,7 +202,7 @@ footer small a{color:rgba(255,255,255,.5)}
 @media (max-width:980px){
  .hero .wrap,.about,.book,.reviews{grid-template-columns:minmax(0,1fr)}
  .hero .wrap{padding-top:48px;padding-bottom:72px;gap:56px}
- .phone{width:min(78%,320px)}
+ .phonewrap{width:min(78%,320px)}
  .videos{grid-template-columns:repeat(3,1fr)}
  .programs,.ba{position:static}
  .ba{max-width:280px}
@@ -250,7 +251,7 @@ footer small a{color:rgba(255,255,255,.5)}
    <a class="btn btn-ghost" id="kakao1" target="_blank" rel="noopener">카카오톡으로 문의</a>
   </div>
  </div>
- <div style="position:relative;justify-self:center;width:100%;display:grid">
+ <div class="phonewrap">
   <svg class="flagpin" viewBox="0 0 74 90" aria-hidden="true"><path d="M8 4v84" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M10 5l52 16L10 37z" fill="#F5C518"/></svg>
   <div class="phone" id="heroVid"></div>
  </div>
