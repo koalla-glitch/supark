@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>레슨 예약 관리</title>
+<link rel="manifest" href="manifest-admin.json"><meta name="theme-color" content="#10231C">
+<link rel="apple-touch-icon" href="admin-icon-180.png"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="레슨관리">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+:root{--bg:#F1F5F2;--card:#fff;--tx:#10231C;--mut:#5E6E66;--pr:#0D4A36;--flag:#F5C518;--ln:#D7E0DA;--red:#B42318}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.6 "Pretendard Variable",Pretendard,-apple-system,"Malgun Gothic",sans-serif;word-break:keep-all}
+header{background:var(--pr);color:#fff}header div{max-width:720px;margin:0 auto;padding:18px 16px;display:flex;align-items:center;gap:10px}
+header h1{font-size:20px;margin:0;letter-spacing:-.02em}header svg{width:26px;height:26px}
+main{max-width:720px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:16px;padding:20px;margin-bottom:14px}
+h2{font-size:18px;margin:0}h3{font-size:15px;margin:18px 0 4px;color:var(--pr)}
+.top{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:8px}
+input{padding:10px 12px;border:1px solid var(--ln);border-radius:10px;background:#fff;color:var(--tx);font:inherit}
+#login input{display:block;width:100%;margin-bottom:8px}
+button{padding:9px 16px;border:0;border-radius:999px;background:var(--pr);color:#fff;font:inherit;font-weight:600;cursor:pointer}
+button.s{background:transparent;color:var(--red);border:1px solid var(--ln);padding:5px 12px;font-weight:500}
+.row{padding:12px 0;border-bottom:1px solid var(--ln)}
+.row .l1{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row .l1 b{min-width:48px}.row .l1 .nm{flex:1;font-weight:600}
+.row .l2{color:var(--mut);font-size:14px;margin-top:2px;white-space:pre-line}
+.pill{font-size:12.5px;padding:2px 10px;border-radius:999px;font-weight:700}.pill.ok{background:var(--pr);color:#fff}.pill.wait{background:#FFF3C4;color:#6B5200}
+.row .l3{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}.row .l3 a{margin-right:auto;font-weight:600}
+button:disabled{opacity:.5}
+.mut{color:var(--mut);font-size:14px}a{color:var(--pr)}
+.stars{color:#E0AC00}
+</style></head><body>
+<header><div><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 3v27" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><path d="M10 4l15 5.5L10 15z" fill="#F5C518"/></svg><h1>박수빈 프로 레슨 관리</h1></div></header>
+<main>
+<section class="card" id="login">
+<input id="em" type="email" placeholder="관리자 이메일" autocomplete="username">
+<input id="pw" type="password" placeholder="비밀번호" autocomplete="current-password">
+<button id="lg">로그인</button></section>
+<div id="panel" hidden>
+<section class="card"><div class="top"><h2>예정된 레슨 예약 <span id="cnt" class="mut" style="font-weight:500"></span></h2><span><button id="rf">새로고침</button> <button id="out" class="s">로그아웃</button></span></div><div id="list"></div></section>
+<section class="card"><h2>휴무일 지정</h2><p class="mut">지정한 날짜는 예약 화면에서 선택할 수 없게 돼요.</p>
+<div class="top"><input type="date" id="cd"><input id="cm" maxlength="10" placeholder="메모 (예: 대회 출전)"><button id="ca">추가</button></div><div id="cl"></div></section>
+<section class="card"><h2>레슨 후기 관리</h2><p class="mut">부적절한 후기는 삭제할 수 있어요.</p><div id="rv"></div></section>
+</div>
+<section class="card mut" id="inst"><b>관리자 앱으로 설치</b><br>브라우저 메뉴의 "홈 화면에 추가"를 누르면 바탕화면에 아이콘이 생겨요. (아이폰: Safari 공유 버튼 → 홈 화면에 추가)
+<button id="ib" hidden>홈 화면에 추가</button></section>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+// index.html 과 같은 Firebase 설정값을 붙여넣으세요. null 이면 미리보기 모드(이 브라우저에 저장된 예약으로 동작)
+const FB=null;
+const PROG={one:"1:1 개인 레슨",begin:"골프 입문 레슨",short:"숏게임 집중 레슨",field:"필드 레슨"};
+const $=s=>document.querySelector(s),W=["일","월","화","수","목","금","토"],pad=n=>String(n).padStart(2,"0");
+const today=()=>{const d=new Date();return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())};
+const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
+const LS=k=>JSON.parse(localStorage.getItem(k)||"[]"),LSs=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+let db=null,auth=null;
+
+// ----- 저장소: Firebase 또는 미리보기(브라우저 저장) -----
+const store=FB?null:{
+ async reservations(){return LS("golf_res").filter(r=>new Date(r.date+"T"+r.time)>new Date()).sort((a,b)=>(a.date+a.time)<(b.date+b.time)?-1:1).map(r=>({id:r.pid,...r}))},
+ async confirm(id){LSs("golf_res",LS("golf_res").map(r=>r.pid==id?{...r,status:"confirmed"}:r))},
+ async cancel(id){LSs("golf_res",LS("golf_res").filter(r=>r.pid!=id))},
+ async closures(){return LS("golf_closures")},
+ async addClosure(id,memo){LSs("golf_closures",[...LS("golf_closures").filter(x=>x.id!=id),{id,memo}])},
+ async delClosure(id){LSs("golf_closures",LS("golf_closures").filter(x=>x.id!=id))},
+ async countOn(d){return LS("golf_res").filter(r=>r.date==d).length},
+ async reviews(){return LS("golf_reviews").map((r,i)=>({id:String(i),...r}))},
+ async delReview(id){LSs("golf_reviews",LS("golf_reviews").filter((r,i)=>String(i)!=id))}
+};
+function fbStore(){return{
+ async reservations(){const s=await db.collection("reservations").where("expireAt",">",new Date()).orderBy("expireAt").get();return s.docs.map(x=>({id:x.id,...x.data()}))},
+ async confirm(id){await db.collection("reservations").doc(id).update({status:"confirmed"})},
+ async cancel(id,r){const b=db.batch();b.delete(db.collection("reservations").doc(id));b.delete(db.collection("slots").doc(r.date+"_"+r.time));await b.commit()},
+ async closures(){return (await db.collection("closures").get()).docs.map(x=>({id:x.id,memo:x.data().memo}))},
+ async addClosure(id,memo){await db.collection("closures").doc(id).set({memo})},
+ async delClosure(id){await db.collection("closures").doc(id).delete()},
+ async countOn(d){return (await db.collection("reservations").where("date","==",d).get()).size},
+ async reviews(){const s=await db.collection("reviews").orderBy("createdAt","desc").limit(200).get();
+  return s.docs.map(x=>{const r=x.data(),t=r.createdAt&&r.createdAt.toDate?r.createdAt.toDate():null;return{id:x.id,...r,date:t?`${t.getMonth()+1}/${t.getDate()}`:""}})},
+ async delReview(id){await db.collection("reviews").doc(id).delete()}
+}}
+let S=store;
+
+function start(){$("#login").hidden=true;$("#panel").hidden=false;loadR();loadC();loadV()}
+if(!FB){$("#login").hidden=true;
+ const n=el("div",null,"card");n.style.cssText="background:#FFF8DB;border-color:#F3E3A0;color:#5C4A00;font-size:14px";
+ n.textContent="미리보기 모드: 이 브라우저에서 넣은 예약과 후기만 보여요. Firebase 설정값을 넣으면 로그인 후 실제 예약을 관리할 수 있어요.";
+ $("main").prepend(n);$("#out").hidden=true;start()}
+else if(!window.firebase){$("#login").textContent="Firebase를 불러오지 못했어요. 인터넷 연결을 확인하고 GitHub Pages 주소(https://…)로 열어 주세요."}
+else{
+ firebase.initializeApp(FB);auth=firebase.auth();db=firebase.firestore();S=fbStore();
+ $("#lg").onclick=async()=>{try{await auth.signInWithEmailAndPassword($("#em").value.trim(),$("#pw").value)}catch(e){const m={"auth/operation-not-allowed":"Firebase에서 이메일/비밀번호 로그인이 켜져 있지 않아요.","auth/invalid-credential":"이메일 또는 비밀번호가 맞지 않거나, 등록되지 않은 계정이에요.","auth/invalid-email":"이메일 형식이 올바르지 않아요.","auth/too-many-requests":"시도가 너무 많아요. 잠시 후 다시 해 주세요.","auth/network-request-failed":"인터넷 연결을 확인해 주세요.","auth/operation-not-supported-in-this-environment":"파일을 직접 열지 말고 GitHub Pages 주소로 접속해 주세요."};
+  alert((m[e.code]||"로그인에 실패했어요.")+"\n(오류: "+(e.code||e.message)+")")}};
+ $("#pw").onkeydown=e=>{if(e.key=="Enter")$("#lg").click()};
+ $("#out").onclick=()=>auth.signOut();
+ auth.onAuthStateChanged(u=>{$("#login").hidden=!!u;$("#panel").hidden=!u;if(u){start();cleanup()}});
+}
+$("#rf").onclick=()=>{loadR();loadC();loadV();if(db)cleanup()};
+async function cleanup(){const now=new Date();
+ try{for(const c of ["reservations","slots","cancels"]){
+  const s=await db.collection(c).where("expireAt","<",now).get();
+  for(let i=0;i<s.docs.length;i+=9){const b=db.batch();s.docs.slice(i,i+9).forEach(x=>b.delete(x.ref));await b.commit()}}}
+ catch(e){console.error("cleanup",e)}}
+
+async function loadR(){const box=$("#list");box.textContent="불러오는 중…";
+ try{const list=await S.reservations();box.replaceChildren();
+  const wait=list.filter(r=>r.status!="confirmed").length;
+  $("#cnt").textContent=list.length?`${list.length}건 (확인 대기 ${wait}건)`:"";
+  if(!list.length){box.textContent="예정된 예약이 없어요.";return}
+  let last="";list.forEach(r=>{
+   if(r.date!=last){last=r.date;const d=new Date(r.date+"T00:00");box.appendChild(el("h3",`${d.getMonth()+1}월 ${d.getDate()}일 (${W[d.getDay()]})`))}
+   const ok=r.status=="confirmed",row=el("div",null,"row"),l1=el("div",null,"l1");
+   const a=el("a",r.phone);a.href="tel:"+String(r.phone).replace(/\D/g,"");
+   l1.append(el("b",r.time),el("span",r.name,"nm"),el("span",ok?"확정":"대기",ok?"pill ok":"pill wait"));
+   const l2=el("div",[PROG[r.program]||r.program,r.level,r.score?"평균 "+r.score+"타":""].filter(Boolean).join(", ")+(r.memo?"\n요청: "+r.memo:""),"l2");
+   const l3=el("div",null,"l3");l3.appendChild(a);
+   if(!ok){const c=el("button","예약 확정");c.onclick=async()=>{c.disabled=true;try{await S.confirm(r.id)}catch(e){alert("확정하지 못했어요. (오류: "+(e.code||e.message)+")")}loadR()};l3.appendChild(c)}
+   const x=el("button","취소","s");x.onclick=async()=>{if(!confirm(`${r.date} ${r.time} ${r.name}님 예약을 취소할까요? 예약자에게는 따로 연락해 주세요.`))return;
+    try{await S.cancel(r.id,r)}catch(e){alert("취소하지 못했어요.")}loadR()};l3.appendChild(x);
+   row.append(l1,l2,l3);box.appendChild(row)})}
+ catch(e){console.error(e);box.textContent="불러오지 못했어요. 관리자 계정과 Firestore 규칙을 확인해 주세요. (오류: "+(e.code||e.message)+")"}}
+async function loadC(){const box=$("#cl");box.replaceChildren();
+ try{(await S.closures()).filter(x=>x.id>=today()).sort((a,b)=>a.id<b.id?-1:1).forEach(x=>{
+   const row=el("div",null,"row"),l1=el("div",null,"l1"),b=el("button","삭제","s");
+   b.onclick=async()=>{await S.delClosure(x.id);loadC()};
+   l1.append(el("b",x.id),el("span",x.memo||"","nm"),b);row.appendChild(l1);box.appendChild(row)})}catch(e){}}
+$("#ca").onclick=async()=>{const d=$("#cd").value;if(!d)return alert("날짜를 선택해 주세요.");
+ try{await S.addClosure(d,$("#cm").value.trim());$("#cm").value="";
+  const n=await S.countOn(d);if(n)alert(`이 날짜에 이미 예약이 ${n}건 있어요. 예약 목록에서 확인해 연락해 주세요.`)}
+ catch(e){alert("저장하지 못했어요.")}loadC();loadR()};
+async function loadV(){const box=$("#rv");box.textContent="불러오는 중…";
+ try{const list=await S.reviews();box.replaceChildren();
+  if(!list.length){box.textContent="등록된 후기가 없어요.";return}
+  list.forEach(r=>{const row=el("div",null,"row"),l1=el("div",null,"l1"),b=el("button","삭제","s");
+   b.onclick=async()=>{if(!confirm("이 후기를 삭제할까요? 되돌릴 수 없어요."))return;try{await S.delReview(r.id)}catch(e){alert("삭제하지 못했어요.")}loadV()};
+   l1.append(el("span","★".repeat(r.rating||0),"stars"),el("span",r.name,"nm"),el("span",r.date||""),b);
+   row.append(l1,el("div",r.text,"l2"));box.appendChild(row)})}
+ catch(e){box.textContent="후기를 불러오지 못했어요. (오류: "+(e.code||e.message)+")"}}
+let ip;addEventListener("beforeinstallprompt",e=>{e.preventDefault();ip=e;$("#ib").hidden=false});
+$("#ib").onclick=async()=>{ip.prompt();await ip.userChoice;$("#ib").hidden=true};
+if(matchMedia("(display-mode:standalone)").matches)$("#inst").hidden=true;
+if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+</script></main></body></html>

@@ -1,0 +1,49 @@
+rules_version = '2';
+// Firebase 콘솔 > Firestore > 규칙 에 그대로 붙여넣고 [게시]를 누르세요.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function admin() { return request.auth != null; }
+
+    // 예약된 시간칸: 누구나 조회, 비어 있을 때만 생성
+    match /slots/{id} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['date','time','expireAt'])
+                    && id == request.resource.data.date + '_' + request.resource.data.time;
+      allow delete: if admin() || existsAfter(/databases/$(db)/documents/cancels/$(id));
+    }
+    // 예약 정보: 문서 ID = 숫자만 남긴 연락처
+    match /reservations/{pid} {
+      allow get: if true;
+      allow list: if admin();
+      allow create: if request.resource.data.pid == pid
+                    && request.resource.data.status == 'pending'
+                    && request.resource.data.name is string && request.resource.data.name.size() <= 20
+                    && request.resource.data.memo.size() <= 300
+                    && existsAfter(/databases/$(db)/documents/slots/$(request.resource.data.slot));
+      allow delete: if admin() || existsAfter(/databases/$(db)/documents/cancels/$(resource.data.slot));
+      // 예약 확정은 관리자만 (status 값만 바꿀 수 있음)
+      allow update: if admin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+    }
+    // 취소 신호: 예약한 연락처를 아는 사람만 생성
+    match /cancels/{slot} {
+      allow create: if get(/databases/$(db)/documents/reservations/$(request.resource.data.phone)).data.slot == slot;
+      allow delete: if true;
+      allow read, list: if admin();
+    }
+    // 휴무일
+    match /closures/{d} {
+      allow read: if true;
+      allow write: if admin();
+    }
+    // 레슨 후기
+    match /reviews/{id} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['name','rating','program','text','createdAt'])
+                    && request.resource.data.name is string && request.resource.data.name.size() <= 20
+                    && request.resource.data.text is string && request.resource.data.text.size() <= 500
+                    && request.resource.data.rating is int && request.resource.data.rating >= 1 && request.resource.data.rating <= 5
+                    && request.resource.data.createdAt == request.time;
+      allow delete: if admin();
+    }
+  }
+}
