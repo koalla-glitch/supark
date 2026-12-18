@@ -102,8 +102,8 @@ let S=store;
 
 // ----- 관리자 로그인 -----
 // Firebase 연결 시: Firebase 콘솔 > Authentication > 사용자 추가 에서
-//   이메일 칸에  아이디@koalla-glitch.github.io  (예: admin@koalla-glitch.github.io) 로 계정을 만드세요.
-//   로그인 화면에서는 아이디(admin)만 입력하면 됩니다.
+//   이메일 칸에  아이디@koalla-glitch.github.io  (현재 관리자: subin@koalla-glitch.github.io) 로 계정을 만드세요.
+//   로그인 화면에서는 아이디(subin)만 입력하면 됩니다.
 const ID_DOMAIN="koalla-glitch.github.io";
 const toEmail=id=>id.includes("@")?id:id+"@"+ID_DOMAIN;
 const toId=em=>String(em||"").replace("@"+ID_DOMAIN,"");
