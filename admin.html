@@ -47,8 +47,8 @@ button:disabled{opacity:.5}
 </form><p class="mut" id="lhint" style="margin:6px 0 0"></p></section>
 <div id="panel" hidden>
 <section class="card"><div class="top"><h2>예정된 레슨 예약 <span id="cnt" class="mut" style="font-weight:500"></span></h2><span><button id="rf">새로고침</button> <button id="out" class="s">로그아웃</button></span></div><div id="list"></div></section>
-<section class="card"><h2>휴무일 지정</h2><p class="mut">지정한 날짜는 예약 화면에서 선택할 수 없게 돼요.</p>
-<div class="top"><input type="date" id="cd"><input id="cm" maxlength="10" placeholder="메모 (예: 대회 출전)"><button id="ca">추가</button></div><div id="cl"></div></section>
+<section class="card"><h2>휴무일 지정</h2><p class="mut">지정한 날짜는 예약 화면에서 사유와 함께 선택할 수 없게 표시돼요.</p>
+<div class="top"><input type="date" id="cd"><input id="cm" maxlength="10" placeholder="사유 (비우면 '휴무')" aria-label="휴무 사유"><button id="ca">추가</button></div><div id="cl"></div></section>
 <section class="card"><h2>레슨 후기 관리</h2><p class="mut">부적절한 후기는 삭제할 수 있어요.</p><div id="rv"></div></section>
 <section class="card"><h2>비밀번호 변경</h2><p class="mut">새 비밀번호는 8자 이상으로 정해 주세요.</p>
 <form id="pf" class="pwc">
@@ -184,9 +184,9 @@ async function loadC(){const box=$("#cl");box.replaceChildren();
  try{(await S.closures()).filter(x=>x.id>=today()).sort((a,b)=>a.id<b.id?-1:1).forEach(x=>{
    const row=el("div",null,"row"),l1=el("div",null,"l1"),b=el("button","삭제","s");
    b.onclick=async()=>{await S.delClosure(x.id);loadC()};
-   l1.append(el("b",x.id),el("span",x.memo||"","nm"),b);row.appendChild(l1);box.appendChild(row)})}catch(e){}}
+   const d=new Date(x.id+"T00:00");l1.append(el("b",`${d.getMonth()+1}월 ${d.getDate()}일 (${W[d.getDay()]})`),el("span",x.memo||"휴무","nm"),b);row.appendChild(l1);box.appendChild(row)})}catch(e){}}
 $("#ca").onclick=async()=>{const d=$("#cd").value;if(!d)return alert("날짜를 선택해 주세요.");
- try{await S.addClosure(d,$("#cm").value.trim());$("#cm").value="";
+ try{await S.addClosure(d,$("#cm").value.trim()||"휴무");$("#cm").value="";$("#cd").value="";
   const n=await S.countOn(d);if(n)alert(`이 날짜에 이미 예약이 ${n}건 있어요. 예약 목록에서 확인해 연락해 주세요.`)}
  catch(e){alert("저장하지 못했어요.")}loadC();loadR()};
 async function loadV(){const box=$("#rv");box.textContent="불러오는 중…";
