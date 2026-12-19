@@ -50,6 +50,16 @@ button:disabled{opacity:.5}
 .pill.new{background:var(--flag);color:var(--tx)}
 .mut{color:var(--mut);font-size:14px}a{color:var(--pr)}
 .stars{color:#E0AC00}
+/* QR */
+.seg{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.seg label{display:flex;gap:6px;align-items:center;padding:8px 14px;border:1px solid var(--ln);border-radius:999px;cursor:pointer;font-size:15px}
+.seg label:has(input:checked){border-color:var(--pr);background:var(--bg);font-weight:600}
+.seg input{accent-color:var(--pr)}
+.qrwrap{max-width:320px;margin:8px auto 0;border-radius:14px;overflow:hidden;box-shadow:0 8px 24px -12px rgba(0,0,0,.35)}
+.qrwrap canvas{display:block;width:100%;height:auto}
+.qrurl{text-align:center;word-break:break-all;margin:10px 0}
+.qrbtns{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+@media print{body *{visibility:hidden}#qrposter{visibility:visible;position:fixed;left:50%;top:10mm;transform:translateX(-50%);width:120mm!important;height:auto}}
 </style></head><body>
 <header><div><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 3v27" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><path d="M10 4l15 5.5L10 15z" fill="#F5C518"/></svg><h1>박수빈 프로 레슨 관리</h1><span class="who" id="who"></span></div></header>
 <main>
@@ -65,6 +75,17 @@ button:disabled{opacity:.5}
 <section class="card"><h2>휴무일 지정</h2><p class="mut">지정한 날짜는 예약 화면에서 사유와 함께 선택할 수 없게 표시돼요.</p>
 <div class="top"><input type="date" id="cd"><input id="cm" maxlength="10" placeholder="사유 (비우면 '휴무')" aria-label="휴무 사유"><button id="ca">추가</button></div><div id="cl"></div></section>
 <section class="card"><h2>레슨 후기 관리</h2><p class="mut">부적절한 후기는 삭제할 수 있어요.</p><div id="rv"></div></section>
+<section class="card" id="qrcard"><h2>예약 QR코드</h2>
+<p class="mut">휴대폰 카메라로 찍으면 예약 화면이 바로 열려요. 연습장에 붙이거나 명함, 단톡방에 쓰세요.</p>
+<div class="seg" role="radiogroup" aria-label="QR코드로 열 화면">
+<label><input type="radio" name="qrt" value="book" checked> 예약 화면 바로</label>
+<label><input type="radio" name="qrt" value="home"> 사이트 첫 화면</label>
+</div>
+<div class="qrwrap"><canvas id="qrposter" width="1080" height="1350" aria-label="예약 QR코드 포스터"></canvas></div>
+<p class="mut qrurl" id="qrurl"></p>
+<div class="qrbtns"><button type="button" id="qrSave">이미지로 저장</button><button type="button" id="qrShare">공유하기</button><button type="button" id="qrCopy">주소 복사</button><button type="button" id="qrPrint" class="s" style="color:var(--pr)">인쇄</button></div>
+<div id="qrtmp" hidden></div>
+</section>
 <section class="card"><h2>비밀번호 변경</h2><p class="mut">새 비밀번호는 8자 이상으로 정해 주세요.</p>
 <form id="pf" class="pwc">
 <input type="text" id="pfu" autocomplete="username" hidden>
@@ -76,6 +97,7 @@ button:disabled{opacity:.5}
 </div>
 <section class="card mut" id="inst"><b>관리자 앱으로 설치</b><br>브라우저 메뉴의 "홈 화면에 추가"를 누르면 바탕화면에 아이콘이 생겨요. (아이폰: Safari 공유 버튼 → 홈 화면에 추가)
 <button id="ib" hidden>홈 화면에 추가</button></section>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
@@ -138,7 +160,7 @@ const AUTH_MSG={"auth/invalid-credential":"아이디 또는 비밀번호가 맞�
 const authMsg=e=>AUTH_MSG[e.code]||("처리하지 못했어요. (오류: "+(e.code||e.message)+")");
 
 function showLogin(){$("#login").hidden=false;$("#panel").hidden=true;$("#who").textContent="";$("#pw").value="";setTimeout(()=>$("#uid").focus(),0)}
-function start(id){$("#login").hidden=true;$("#panel").hidden=false;$("#who").textContent=id+" 님";$("#pfu").value=id;loadR();loadC();loadV()}
+function start(id){$("#login").hidden=true;$("#panel").hidden=false;$("#who").textContent=id+" 님";$("#pfu").value=id;loadR();loadC();loadV();setTimeout(drawQR,0)}
 async function doLogin(id,pw){
  if(!FB){const c=await localCred();if(id!==c.id||(await hash(pw))!==c.h)throw{code:"auth/invalid-credential"};
   sessionStorage.setItem("golf_admin_in",id);start(id);
@@ -185,6 +207,39 @@ async function cleanup(){const now=new Date();
   const s=await db.collection(c).where("expireAt","<",now).get();
   for(let i=0;i<s.docs.length;i+=9){const b=db.batch();s.docs.slice(i,i+9).forEach(x=>b.delete(x.ref));await b.commit()}}}
  catch(e){console.error("cleanup",e)}}
+
+// ----- 예약 QR코드 -----
+const SITE="https://koalla-glitch.github.io/supark/";
+const qrTarget=()=>document.querySelector("input[name=qrt]:checked").value=="book"?SITE+"#book":SITE;
+function rr(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
+async function drawQR(){const url=qrTarget();$("#qrurl").textContent=url;
+ if(!window.QRCode){$("#qrurl").textContent="QR코드 도구를 불러오지 못했어요. 인터넷 연결을 확인해 주세요. 주소: "+url;return}
+ const tmp=$("#qrtmp");tmp.replaceChildren();new QRCode(tmp,{text:url,width:640,height:640,colorDark:"#10231C",colorLight:"#ffffff",correctLevel:QRCode.CorrectLevel.H});
+ const src=tmp.querySelector("canvas");
+ try{await document.fonts.load('800 80px "Pretendard Variable"');await document.fonts.load('600 40px "Pretendard Variable"')}catch(e){}
+ const c=$("#qrposter"),g=c.getContext("2d"),F='"Pretendard Variable",Pretendard,"Malgun Gothic",sans-serif';
+ g.fillStyle="#0D4A36";g.fillRect(0,0,1080,1350);
+ g.strokeStyle="#fff";g.lineWidth=7;g.lineCap="round";g.beginPath();g.moveTo(120,96);g.lineTo(120,206);g.stroke();
+ g.fillStyle="#F5C518";g.beginPath();g.moveTo(124,98);g.lineTo(186,121);g.lineTo(124,144);g.closePath();g.fill();
+ g.fillStyle="rgba(255,255,255,.75)";g.font="600 38px "+F;g.textAlign="left";g.fillText("KLPGA 정회원",220,134);
+ g.fillStyle="#fff";g.font="800 92px "+F;g.fillText("박수빈 프로",216,222);
+ g.fillStyle="#F5C518";g.font="700 50px "+F;g.fillText("골프 레슨 예약",120,320);
+ g.fillStyle="#fff";rr(g,170,380,740,740,36);g.fill();
+ g.imageSmoothingEnabled=false;g.drawImage(src,220,430,640,640);
+ g.fillStyle="#fff";rr(g,480,690,120,120,24);g.fill();g.fillStyle="#0D4A36";rr(g,492,702,96,96,18);g.fill();
+ g.strokeStyle="#fff";g.lineWidth=6;g.beginPath();g.moveTo(524,722);g.lineTo(524,782);g.stroke();
+ g.fillStyle="#F5C518";g.beginPath();g.moveTo(527,723);g.lineTo(565,737);g.lineTo(527,751);g.closePath();g.fill();
+ g.fillStyle="#fff";g.textAlign="center";g.font="700 48px "+F;g.fillText("카메라로 찍으면 예약 화면이 열려요",540,1200);
+ g.fillStyle="rgba(255,255,255,.6)";g.font="500 30px "+F;g.fillText(url.replace("https://",""),540,1262)}
+document.querySelectorAll("input[name=qrt]").forEach(r=>r.onchange=drawQR);
+const qrBlob=()=>new Promise(r=>$("#qrposter").toBlob(r,"image/png"));
+$("#qrSave").onclick=async()=>{const b=await qrBlob(),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="박수빈프로_레슨예약_QR.png";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)};
+$("#qrShare").onclick=async()=>{const url=qrTarget();try{const f=new File([await qrBlob()],"박수빈프로_레슨예약_QR.png",{type:"image/png"});
+  if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f],title:"박수빈 프로 골프 레슨 예약",text:"레슨 예약: "+url});
+  else if(navigator.share)await navigator.share({title:"박수빈 프로 골프 레슨 예약",url});
+  else{await navigator.clipboard.writeText(url);alert("공유 기능이 없는 브라우저라 주소를 복사했어요.")}}catch(e){if(e.name!="AbortError")console.error(e)}};
+$("#qrCopy").onclick=async()=>{try{await navigator.clipboard.writeText(qrTarget());$("#qrCopy").textContent="복사됨"}catch(e){prompt("주소를 복사하세요",qrTarget())}setTimeout(()=>$("#qrCopy").textContent="주소 복사",1500)};
+$("#qrPrint").onclick=()=>print();
 
 // ----- 예약 목록: 실시간 반영 -----
 const expOf=r=>r.expireAt&&r.expireAt.toDate?r.expireAt.toDate():new Date(r.date+"T"+r.time+":00");
